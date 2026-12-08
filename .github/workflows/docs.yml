@@ -1,0 +1,8 @@
+name: docs
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  docs:
+    uses: SujeethFoundation/sujeethfoundation.github.io/.github/workflows/docs-check.yml@main

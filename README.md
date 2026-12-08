@@ -2,23 +2,10 @@
 
 The chat API behind the assistant on sujeeth.org and the Power Pages site. The web page cannot call the Foundry agent itself: the agent accepts only Microsoft Entra tokens, and tokens must never be put in a web page. This Azure Function takes the conversation from the page, calls the agent as the app's managed identity, and returns the reply.
 
-## Platform architecture
+## Documentation
 
-The Sujeeth Foundation helps college students network into their first job through Career Circles, a six-week mentorship program. Students, mentors and partners use two front ends, the static site at sujeeth.org and a Power Pages portal, both on one Dataverse environment. Azure Function apps add chat, knowledge search, payments, short links and texting. The Dataverse side (Base Camp, circles, book requests, surveys, credentials, the Career Ascent course) ships as Dataverse solutions and has no repo.
-
-| Repo (README) | Role |
-|---|---|
-| [`sujeethfoundation.github.io`](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/README.md) | Website at sujeeth.org, wiki, Discussions, course player and Power Pages CSS |
-| [`chat`](https://github.com/SujeethFoundation/chat/blob/main/README.md) | Chat API behind the site's assistant widget |
-| [`mcp`](https://github.com/SujeethFoundation/mcp/blob/main/README.md) | MCP server (Career Compass) that AI assistants use to search Foundation knowledge |
-| [`ontology`](https://github.com/SujeethFoundation/ontology/blob/main/README.md) | Concept graph and governance: concepts, approved domains, Feelings API |
-| [`websearch`](https://github.com/SujeethFoundation/websearch/blob/main/README.md) | Crawler and hybrid search over ontology-approved websites |
-| [`wikisearch`](https://github.com/SujeethFoundation/wikisearch/blob/main/README.md) | Keyword search over the GitHub wiki |
-| [`payments`](https://github.com/SujeethFoundation/payments/blob/main/README.md) | PayPal checkout and webhook for online courses |
-| [`shortener`](https://github.com/SujeethFoundation/shortener/blob/main/README.md) | Link shortener for go.sujeeth.org |
-| [`acs-sms-bot`](https://github.com/SujeethFoundation/acs-sms-bot/blob/main/readme.md) | Texting through Azure Communication Services |
-
-Architecture docs, in the website repo's `architecture/` folder: [platform architecture](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/platform-architecture.md) (repos, Azure apps, how they connect), [data model and portal](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/platform-data-model-and-portal.md) (Dataverse tables, solutions, Power Pages) and [business architecture](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/architecture/business-architecture.md) (vision, assumptions, tests). This block is the same in every repo's README; the canonical copy is in the platform architecture doc.
+This repo follows the [Sujeeth Foundation documentation standard](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/docs/github.md).
+The platform map is in the [platform architecture doc](https://github.com/SujeethFoundation/sujeethfoundation.github.io/blob/main/docs/platform-architecture.md).
 
 **This repo:** called by the chat widget on sujeeth.org and Power Pages. It calls the Foundry agent, which calls the `mcp` server and the Dataverse connector.
 
@@ -50,6 +37,15 @@ Visitors can attach PDF, Word, PowerPoint, Excel, text, Markdown, and CSV files.
 Required: `FOUNDRY_AGENT_BASE_URL`.
 Common: `CHAT_ALLOWED_ORIGINS`, `CHAT_MAX_MESSAGE_CHARS`, `CHAT_MAX_CONCURRENT`, `CHAT_RATE_PER_MINUTE`, `CHAT_RATE_PER_HOUR`, `CHAT_GLOBAL_PER_HOUR`, `CHAT_MAX_HISTORY_CHARS`, `CHAT_SUMMARIZE_AFTER_CHARS`, `CHAT_TIMEOUT_SECONDS`.
 The full list, with defaults, is at the top of `chat_blueprint.py`. Chat is always on in this app, so `CHAT_ENABLED` is not used.
+
+Also read:
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `CHAT_LOG_ERROR_DETAIL` | `false` | Set to `true` while diagnosing: failures also log the error text (first 300 characters), and the streaming route's error event carries it |
+| `CHAT_SUMMARY_BASE_URL`, `CHAT_SUMMARY_MODEL` | none | Optional. A plain OpenAI-compatible model deployment that writes the conversation summaries. Without them the agent writes them |
+| `CHAT_SUMMARY_TOKEN_SCOPE` | `https://cognitiveservices.azure.com/.default` | Token scope for that deployment |
+| `FOUNDRY_API_VERSION` | none | Optional `api-version` query value, only if the endpoint needs one |
 
 ## Ontology copy
 
@@ -108,3 +104,14 @@ The log line `chat <id> stream ok` reports `first_text` (seconds until the first
     python -m pytest -q
 
 `tests/load_test.py` runs a load test against the chat route. It spends real model tokens, so start small.
+
+## Seams
+
+Every connection this repo has with another part of the platform. The standard keeps the cross-repo table.
+
+| Direction | Other side | How | Contract lives in |
+|---|---|---|---|
+| Called by | Chat widget on sujeeth.org and Power Pages | `/api/chat`, streamed as server-sent events | Routes; `js/sujeeth-chat-widget.js` and `js/foundry-chat-connection.js` in the website repo |
+| Calls | Foundry agent `Sujeeth-Foundation-Web` | Managed identity; `FOUNDRY_AGENT_BASE_URL` | Foundry. The agent's instructions and tools are not in any repo |
+| Calls | The ontology | Copies `ontology.json` at start and nightly at 08:00 UTC; `ONTOLOGY_URL` switches to the slim catalog | Ontology copy section; the ontology README |
+| Indirect | `mcp` server and the Dataverse connector `Sujeeth-Foundation-Back-End` | Tools of the Foundry agent | The mcp README; `docs/dataverse.md` in the website repo |
